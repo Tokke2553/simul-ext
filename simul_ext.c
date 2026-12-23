@@ -1,0 +1,157 @@
+#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
+#include "cabeceras.h"
+
+#define LONGITUD_COMANDO 100
+
+void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
+int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2);
+void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup);
+void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
+
+int main()
+{
+    char comando[LONGITUD_COMANDO];
+    char orden[LONGITUD_COMANDO];
+    char argumento1[LONGITUD_COMANDO];
+    char argumento2[LONGITUD_COMANDO];
+
+    int leidos;
+    EXT_SIMPLE_SUPERBLOCK ext_superblock;
+    EXT_BYTE_MAPS ext_bytemaps;
+    EXT_BLQ_INODOS ext_blq_inodos;
+    EXT_ENTRADA_DIR directorio[MAX_FICHEROS];
+    EXT_DATOS memdatos[MAX_BLOQUES_DATOS];
+    EXT_DATOS datosfich[MAX_BLOQUES_PARTICION];
+    FILE *fent;
+
+    // Lectura del fichero completo de una sola vez
+    fent = fopen("particion.bin", "r+b");
+    if (fent == NULL) {
+        printf("ERROR: No se puede abrir particion.bin\n");
+        return 1;
+    }
+
+    leidos = fread(datosfich, SIZE_BLOQUE, MAX_BLOQUES_PARTICION, fent);
+    if (leidos != MAX_BLOQUES_PARTICION) {
+        printf("ERROR: particion.bin esta incompleto\n");
+        fclose(fent);
+        return 1;
+    }
+
+    memcpy(&ext_superblock, &datosfich[0], SIZE_BLOQUE);
+    memcpy(&ext_bytemaps, &datosfich[1], SIZE_BLOQUE);
+    memcpy(&ext_blq_inodos, &datosfich[2], SIZE_BLOQUE);
+    memcpy(directorio, &datosfich[3], sizeof(directorio));
+    memcpy(memdatos, &datosfich[4], MAX_BLOQUES_DATOS * SIZE_BLOQUE);
+
+    // Bucle de tratamiento de comandos
+    for (;;) {
+        do {
+            printf(">> ");
+            if (fgets(comando, LONGITUD_COMANDO, stdin) == NULL) {
+                fclose(fent);
+                return 0;
+            }
+        } while (ComprobarComando(comando, orden, argumento1, argumento2) != 0);
+
+        if (strcmp(orden, "info") == 0) {
+            LeeSuperBloque(&ext_superblock);
+        }
+        else if (strcmp(orden, "bytemaps") == 0) {
+            Printbytemaps(&ext_bytemaps);
+        }
+        else if (strcmp(orden, "dir") == 0) {
+            Directorio(directorio, &ext_blq_inodos);
+        }
+        else if (strcmp(orden, "salir") == 0) {
+            fclose(fent);
+            return 0;
+        }
+        else {
+            printf("Comando %s pendiente de implementar\n", orden);
+        }
+    }
+}
+
+int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2)
+{
+    int i;
+
+    orden[0] = '\0';
+    argumento1[0] = '\0';
+    argumento2[0] = '\0';
+    sscanf(strcomando, "%s %s %s", orden, argumento1, argumento2);
+
+    if (orden[0] == '\0')
+        return 1;
+
+    for (i = 0; orden[i] != '\0'; i++)
+        orden[i] = tolower(orden[i]);
+
+    if (strcmp(orden, "info") == 0 || strcmp(orden, "bytemaps") == 0 ||
+        strcmp(orden, "dir") == 0 || strcmp(orden, "salir") == 0)
+        return 0;
+
+    if (strcmp(orden, "imprimir") == 0 || strcmp(orden, "remove") == 0) {
+        if (argumento1[0] == '\0') {
+            printf("ERROR: Falta el nombre del fichero\n");
+            return 1;
+        }
+        return 0;
+    }
+
+    if (strcmp(orden, "rename") == 0 || strcmp(orden, "copy") == 0) {
+        if (argumento2[0] == '\0') {
+            printf("ERROR: Faltan los nombres de los ficheros\n");
+            return 1;
+        }
+        return 0;
+    }
+
+    printf("ERROR: Comando ilegal [bytemaps,copy,dir,info,imprimir,rename,remove,salir]\n");
+    return 1;
+}
+
+void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup)
+{
+    printf("Bloque %u Bytes\n", psup->s_block_size);
+    printf("inodos particion = %u\n", psup->s_inodes_count);
+    printf("inodos libres = %u\n", psup->s_free_inodes_count);
+    printf("Bloques particion = %u\n", psup->s_blocks_count);
+    printf("Bloques libres = %u\n", psup->s_free_blocks_count);
+    printf("Primer bloque de datos = %u\n", psup->s_first_data_block);
+}
+
+void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps)
+{
+    int i;
+
+    printf("Inodos :");
+    for (i = 0; i < MAX_INODOS; i++)
+        printf("%d ", ext_bytemaps->bmap_inodos[i]);
+
+    printf("\nBloques [0-25] :");
+    for (i = 0; i < 25; i++)
+        printf("%d ", ext_bytemaps->bmap_bloques[i]);
+    printf("\n");
+}
+
+void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos)
+{
+    int i, j, inodo;
+
+    for (i = 1; i < MAX_FICHEROS; i++) {
+        inodo = directorio[i].dir_inodo;
+        if (inodo != NULL_INODO) {
+            printf("%-17s tamaño:%-8u inodo:%d bloques:", directorio[i].dir_nfich,
+                   inodos->blq_inodos[inodo].size_fichero, inodo);
+            for (j = 0; j < MAX_NUMS_BLOQUE_INODO; j++) {
+                if (inodos->blq_inodos[inodo].i_nbloque[j] != NULL_BLOQUE)
+                    printf(" %d", inodos->blq_inodos[inodo].i_nbloque[j]);
+            }
+            printf("\n");
+        }
+    }
+}
