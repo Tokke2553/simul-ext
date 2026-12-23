@@ -12,7 +12,11 @@ int BuscaFich(EXT_ENTRADA_DIR *directorio, char *nombre);
 void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
 int Renombrar(EXT_ENTRADA_DIR *directorio, char *nombreantiguo, char *nombrenuevo);
 int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre);
+int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
+           EXT_SIMPLE_SUPERBLOCK *ext_superblock, char *nombre);
 void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
+void GrabarByteMaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
+void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
 
 int main()
 {
@@ -75,6 +79,13 @@ int main()
         }
         else if (strcmp(orden, "imprimir") == 0) {
             Imprimir(directorio, &ext_blq_inodos, memdatos, argumento1);
+        }
+        else if (strcmp(orden, "remove") == 0) {
+            if (Borrar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, argumento1) == 0) {
+                Grabarinodosydirectorio(directorio, &ext_blq_inodos, fent);
+                GrabarByteMaps(&ext_bytemaps, fent);
+                GrabarSuperBloque(&ext_superblock, fent);
+            }
         }
         else if (strcmp(orden, "salir") == 0) {
             fclose(fent);
@@ -223,11 +234,55 @@ int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *mem
     return 0;
 }
 
+int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
+           EXT_SIMPLE_SUPERBLOCK *ext_superblock, char *nombre)
+{
+    int pos, inodo, bloque, i;
+
+    pos = BuscaFich(directorio, nombre);
+    if (pos == -1) {
+        printf("ERROR: Fichero %s no encontrado\n", nombre);
+        return -1;
+    }
+
+    inodo = directorio[pos].dir_inodo;
+    for (i = 0; i < MAX_NUMS_BLOQUE_INODO; i++) {
+        bloque = inodos->blq_inodos[inodo].i_nbloque[i];
+        if (bloque != NULL_BLOQUE) {
+            ext_bytemaps->bmap_bloques[bloque] = 0;
+            ext_superblock->s_free_blocks_count++;
+            inodos->blq_inodos[inodo].i_nbloque[i] = NULL_BLOQUE;
+        }
+    }
+
+    inodos->blq_inodos[inodo].size_fichero = 0;
+    ext_bytemaps->bmap_inodos[inodo] = 0;
+    ext_superblock->s_free_inodes_count++;
+
+    strcpy(directorio[pos].dir_nfich, "");
+    directorio[pos].dir_inodo = NULL_INODO;
+    return 0;
+}
+
 void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich)
 {
     fseek(fich, 2 * SIZE_BLOQUE, SEEK_SET);
     fwrite(inodos, SIZE_BLOQUE, 1, fich);
     fseek(fich, 3 * SIZE_BLOQUE, SEEK_SET);
     fwrite(directorio, sizeof(EXT_ENTRADA_DIR), MAX_FICHEROS, fich);
+    fflush(fich);
+}
+
+void GrabarByteMaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich)
+{
+    fseek(fich, SIZE_BLOQUE, SEEK_SET);
+    fwrite(ext_bytemaps, SIZE_BLOQUE, 1, fich);
+    fflush(fich);
+}
+
+void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich)
+{
+    fseek(fich, 0, SEEK_SET);
+    fwrite(ext_superblock, SIZE_BLOQUE, 1, fich);
     fflush(fich);
 }
