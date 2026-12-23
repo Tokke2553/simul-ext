@@ -11,6 +11,7 @@ void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup);
 int BuscaFich(EXT_ENTRADA_DIR *directorio, char *nombre);
 void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
 int Renombrar(EXT_ENTRADA_DIR *directorio, char *nombreantiguo, char *nombrenuevo);
+int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre);
 void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
 
 int main()
@@ -71,6 +72,9 @@ int main()
         else if (strcmp(orden, "rename") == 0) {
             if (Renombrar(directorio, argumento1, argumento2) == 0)
                 Grabarinodosydirectorio(directorio, &ext_blq_inodos, fent);
+        }
+        else if (strcmp(orden, "imprimir") == 0) {
+            Imprimir(directorio, &ext_blq_inodos, memdatos, argumento1);
         }
         else if (strcmp(orden, "salir") == 0) {
             fclose(fent);
@@ -193,6 +197,29 @@ int Renombrar(EXT_ENTRADA_DIR *directorio, char *nombreantiguo, char *nombrenuev
     }
 
     strcpy(directorio[pos].dir_nfich, nombrenuevo);
+    return 0;
+}
+
+int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre)
+{
+    char texto[MAX_NUMS_BLOQUE_INODO * SIZE_BLOQUE + 1];
+    int pos, inodo, bloque, i;
+
+    pos = BuscaFich(directorio, nombre);
+    if (pos == -1) {
+        printf("ERROR: Fichero %s no encontrado\n", nombre);
+        return -1;
+    }
+
+    inodo = directorio[pos].dir_inodo;
+    for (i = 0; i < MAX_NUMS_BLOQUE_INODO; i++) {
+        bloque = inodos->blq_inodos[inodo].i_nbloque[i];
+        if (bloque != NULL_BLOQUE)
+            memcpy(&texto[i * SIZE_BLOQUE], &memdatos[bloque - PRIM_BLOQUE_DATOS], SIZE_BLOQUE);
+    }
+
+    texto[inodos->blq_inodos[inodo].size_fichero] = '\0';
+    puts(texto);
     return 0;
 }
 
