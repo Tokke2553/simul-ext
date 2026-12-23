@@ -8,7 +8,10 @@
 void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
 int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2);
 void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup);
+int BuscaFich(EXT_ENTRADA_DIR *directorio, char *nombre);
 void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
+int Renombrar(EXT_ENTRADA_DIR *directorio, char *nombreantiguo, char *nombrenuevo);
+void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
 
 int main()
 {
@@ -64,6 +67,10 @@ int main()
         }
         else if (strcmp(orden, "dir") == 0) {
             Directorio(directorio, &ext_blq_inodos);
+        }
+        else if (strcmp(orden, "rename") == 0) {
+            if (Renombrar(directorio, argumento1, argumento2) == 0)
+                Grabarinodosydirectorio(directorio, &ext_blq_inodos, fent);
         }
         else if (strcmp(orden, "salir") == 0) {
             fclose(fent);
@@ -138,6 +145,17 @@ void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps)
     printf("\n");
 }
 
+int BuscaFich(EXT_ENTRADA_DIR *directorio, char *nombre)
+{
+    int i;
+
+    for (i = 1; i < MAX_FICHEROS; i++) {
+        if (directorio[i].dir_inodo != NULL_INODO && strcmp(directorio[i].dir_nfich, nombre) == 0)
+            return i;
+    }
+    return -1;
+}
+
 void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos)
 {
     int i, j, inodo;
@@ -154,4 +172,35 @@ void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos)
             printf("\n");
         }
     }
+}
+
+int Renombrar(EXT_ENTRADA_DIR *directorio, char *nombreantiguo, char *nombrenuevo)
+{
+    int pos;
+
+    pos = BuscaFich(directorio, nombreantiguo);
+    if (pos == -1) {
+        printf("ERROR: Fichero %s no encontrado\n", nombreantiguo);
+        return -1;
+    }
+    if (BuscaFich(directorio, nombrenuevo) != -1) {
+        printf("ERROR: El fichero %s ya existe\n", nombrenuevo);
+        return -1;
+    }
+    if (strlen(nombrenuevo) >= LEN_NFICH) {
+        printf("ERROR: El nombre no puede tener mas de %d caracteres\n", LEN_NFICH - 1);
+        return -1;
+    }
+
+    strcpy(directorio[pos].dir_nfich, nombrenuevo);
+    return 0;
+}
+
+void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich)
+{
+    fseek(fich, 2 * SIZE_BLOQUE, SEEK_SET);
+    fwrite(inodos, SIZE_BLOQUE, 1, fich);
+    fseek(fich, 3 * SIZE_BLOQUE, SEEK_SET);
+    fwrite(directorio, sizeof(EXT_ENTRADA_DIR), MAX_FICHEROS, fich);
+    fflush(fich);
 }
